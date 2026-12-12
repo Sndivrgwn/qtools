@@ -122,14 +122,31 @@ export async function removeImageBackground(
   });
 }
 
+export type PasFotoPreset = "original" | "2x3" | "3x4" | "4x6";
+
+const PAS_FOTO_RATIOS: Record<Exclude<PasFotoPreset, "original">, number> = {
+  "2x3": 2 / 3,
+  "3x4": 3 / 4,
+  "4x6": 4 / 6,
+};
+
 /**
- * Composites a transparent PNG blob over a solid background color
- * and returns a full-resolution PNG blob.
+ * Exports the processed transparent PNG with optional solid background color
+ * and optional Indonesian Pas Foto aspect-ratio crop (top-biased to preserve head framing).
  */
-export async function compositeBackgroundColor(
+export async function exportProcessedImage(
   transparentBlob: Blob,
-  backgroundColor: string
+  options: {
+    backgroundColor: string | null;
+    pasFotoPreset: PasFotoPreset;
+  }
 ): Promise<Blob> {
+  const { backgroundColor, pasFotoPreset } = options;
+
+  if (backgroundColor === null && pasFotoPreset === "original") {
+    return transparentBlob;
+  }
+
   const objectUrl = URL.createObjectURL(transparentBlob);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -140,21 +157,47 @@ export async function compositeBackgroundColor(
       image.src = objectUrl;
     });
 
+    const srcW = img.naturalWidth || img.width;
+    const srcH = img.naturalHeight || img.height;
+
+    let sx = 0;
+    let sy = 0;
+    let sw = srcW;
+    let sh = srcH;
+
+    if (pasFotoPreset !== "original") {
+      const targetRatio = PAS_FOTO_RATIOS[pasFotoPreset];
+      const currentRatio = srcW / srcH;
+
+      if (currentRatio > targetRatio) {
+        // Image is wider than target -> crop width (centered)
+        sw = Math.round(srcH * targetRatio);
+        sx = Math.round((srcW - sw) / 2);
+      } else if (currentRatio < targetRatio) {
+        // Image is taller than target -> crop height (slightly top-biased for portraits)
+        sh = Math.round(srcW / targetRatio);
+        sy = Math.round((srcH - sh) * 0.2);
+      }
+    }
+
     const canvas = document.createElement("canvas");
-    canvas.width = img.naturalWidth || img.width;
-    canvas.height = img.naturalHeight || img.height;
+    canvas.width = sw;
+    canvas.height = sh;
 
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D context tidak tersedia.");
 
-    ctx.fillStyle = backgroundColor;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0);
+    if (backgroundColor !== null) {
+      ctx.fillStyle = backgroundColor;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
 
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob) resolve(blob);
-        else reject(new Error("Gagal mengekspor PNG dengan warna latar."));
+        else reject(new Error("Gagal mengekspor PNG hasil akhir."));
       }, "image/png");
     });
   } finally {

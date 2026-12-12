@@ -5,6 +5,7 @@ import {
   FileText,
   Images,
   Layers,
+  Scissors,
   Download,
   Trash2,
   AlertCircle,
@@ -13,6 +14,7 @@ import { ClayCard } from "@/components/clay/ClayCard";
 import { ClayButton } from "@/components/clay/ClayButton";
 import { ClayDropzone } from "@/components/clay/ClayDropzone";
 import { ClayBadge } from "@/components/clay/ClayBadge";
+import { useToast } from "@/components/clay/ClayToast";
 import {
   SortableFileGrid,
   type SortableFileItem,
@@ -21,14 +23,20 @@ import {
   imagesToPdf,
   mergePdfs,
   getPdfPageCount,
+  parsePageRanges,
+  extractPdfPages,
   type PdfOrientation,
   type PdfMargin,
 } from "@/lib/processors/pdfProcessor";
 import { downloadBlob } from "@/lib/utils/zipHelper";
 import { useObjectUrlRegistry } from "@/lib/utils/memoryClean";
-import { generateId } from "@/lib/utils/formatters";
+import {
+  formatFileSize,
+  generateId,
+  getFileBaseName,
+} from "@/lib/utils/formatters";
 
-type PdfTab = "images-to-pdf" | "merge-pdf";
+type PdfTab = "images-to-pdf" | "merge-pdf" | "split-pdf";
 
 function reorderList<T>(list: T[], fromIndex: number, toIndex: number): T[] {
   const result = [...list];
@@ -48,10 +56,16 @@ export default function PdfToolsPage() {
   // Merge PDF state
   const [pdfItems, setPdfItems] = useState<SortableFileItem[]>([]);
 
+  // Split / Extract PDF state
+  const [splitFile, setSplitFile] = useState<File | null>(null);
+  const [splitPageCount, setSplitPageCount] = useState<number>(0);
+  const [pageRangeInput, setPageRangeInput] = useState<string>("1");
+
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const { createUrl, revokeUrl, revokeAll } = useObjectUrlRegistry();
+  const { showToast } = useToast();
 
   const handleImagesAccepted = useCallback(
     (files: File[]) => {
@@ -87,7 +101,27 @@ export default function PdfToolsPage() {
     setPdfItems((prev) => [...prev, ...next]);
   }, []);
 
+  const handleSplitPdfAccepted = useCallback(async (files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    setErrorMessage(null);
+    try {
+      const count = await getPdfPageCount(file);
+      setSplitFile(file);
+      setSplitPageCount(count);
+      setPageRangeInput(count > 1 ? `1-${Math.min(3, count)}` : "1");
+    } catch {
+      setErrorMessage(
+        "Gagal membaca PDF. Pastikan file valid dan tidak terkunci password."
+      );
+    }
+  }, []);
+
   const handleRemoveImage = (id: string) => {
+    setItemsCleanupImage(id);
+  };
+
+  const setItemsCleanupImage = (id: string) => {
     setImageItems((prev) => {
       const target = prev.find((i) => i.id === id);
       if (target?.previewUrl) revokeUrl(target.previewUrl);
@@ -104,8 +138,12 @@ export default function PdfToolsPage() {
     if (activeTab === "images-to-pdf") {
       revokeAll();
       setImageItems([]);
-    } else {
+    } else if (activeTab === "merge-pdf") {
       setPdfItems([]);
+    } else {
+      setSplitFile(null);
+      setSplitPageCount(0);
+      setPageRangeInput("1");
     }
   };
 
@@ -120,6 +158,7 @@ export default function PdfToolsPage() {
         margin
       );
       downloadBlob(blob, "qtools-images-to-pdf.pdf");
+      showToast("PDF berhasil dibuat dan diunduh.", "success");
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : "Gagal membuat PDF dari gambar."
@@ -136,6 +175,7 @@ export default function PdfToolsPage() {
     try {
       const blob = await mergePdfs(pdfItems.map((i) => i.file));
       downloadBlob(blob, "qtools-merged.pdf");
+      showToast(`${pdfItems.length} file PDF berhasil digabungkan.`, "success");
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -147,8 +187,31 @@ export default function PdfToolsPage() {
     }
   };
 
+  const handleExtractPdf = async () => {
+    if (!splitFile || isProcessing) return;
+    setIsProcessing(true);
+    setErrorMessage(null);
+    try {
+      const indices = parsePageRanges(pageRangeInput, splitPageCount);
+      const blob = await extractPdfPages(splitFile, indices);
+      const outName = `${getFileBaseName(splitFile.name)}-extracted.pdf`;
+      downloadBlob(blob, outName);
+      showToast(`${indices.length} halaman berhasil diekstrak ke ${outName}.`, "success");
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : "Gagal mengekstrak halaman PDF."
+      );
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   const hasCurrentItems =
-    activeTab === "images-to-pdf" ? imageItems.length > 0 : pdfItems.length > 0;
+    activeTab === "images-to-pdf"
+      ? imageItems.length > 0
+      : activeTab === "merge-pdf"
+      ? pdfItems.length > 0
+      : splitFile !== null;
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -182,7 +245,7 @@ export default function PdfToolsPage() {
       </div>
 
       {/* Mode Switcher Tabs */}
-      <div className="inline-flex clay-card-sm p-1.5 gap-2">
+      <div className="inline-flex flex-wrap clay-card-sm p-1.5 gap-2">
         <ClayButton
           size="sm"
           variant={activeTab === "images-to-pdf" ? "amber" : "neutral"}
@@ -204,6 +267,17 @@ export default function PdfToolsPage() {
           }}
         >
           Merge PDF
+        </ClayButton>
+        <ClayButton
+          size="sm"
+          variant={activeTab === "split-pdf" ? "amber" : "neutral"}
+          icon={<Scissors className="w-4 h-4" strokeWidth={2.5} />}
+          onClick={() => {
+            setActiveTab("split-pdf");
+            setErrorMessage(null);
+          }}
+        >
+          Split / Ekstrak PDF
         </ClayButton>
       </div>
 
@@ -364,6 +438,106 @@ export default function PdfToolsPage() {
                 onRemove={handleRemovePdf}
               />
             </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB C: Split / Extract PDF */}
+      {activeTab === "split-pdf" && (
+        <div className="space-y-6">
+          <ClayCard className="p-5 sm:p-7">
+            <ClayDropzone
+              accent="amber"
+              multiple={false}
+              disabled={isProcessing}
+              onFilesAccepted={handleSplitPdfAccepted}
+              accept={{
+                "application/pdf": [".pdf"],
+              }}
+              title="Tarik & lepas 1 file PDF untuk diekstrak halamannya"
+              subtitle="Pilih halaman tertentu (misal 1-3, 5) dan simpan sebagai file PDF baru secara instan."
+            />
+          </ClayCard>
+
+          {splitFile && (
+            <ClayCard className="p-5 sm:p-7 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 border-2 border-white shadow-inner flex items-center justify-center shrink-0">
+                    <FileText className="w-6 h-6" strokeWidth={2.5} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm sm:text-base font-extrabold text-slate-800 truncate">
+                      {splitFile.name}
+                    </p>
+                    <p className="text-xs font-semibold text-slate-500">
+                      {formatFileSize(splitFile.size)} &bull; {splitPageCount}{" "}
+                      halaman
+                    </p>
+                  </div>
+                </div>
+
+                <ClayButton
+                  variant="amber"
+                  size="md"
+                  loading={isProcessing}
+                  icon={<Download className="w-4 h-4" strokeWidth={2.5} />}
+                  onClick={handleExtractPdf}
+                >
+                  Ekstrak &amp; Unduh PDF
+                </ClayButton>
+              </div>
+
+              <div className="space-y-3">
+                <label className="block space-y-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                    Rentang Halaman yang Diambil (1 – {splitPageCount})
+                  </span>
+                  <input
+                    type="text"
+                    value={pageRangeInput}
+                    onChange={(e) => setPageRangeInput(e.target.value)}
+                    placeholder="Contoh: 1-3, 5, 7-9"
+                    className="clay-inset w-full px-4 py-3 text-sm font-bold text-slate-800 outline-none focus:ring-2 focus:ring-amber-400"
+                  />
+                </label>
+
+                <div className="flex flex-wrap gap-2">
+                  <ClayButton
+                    size="sm"
+                    variant="neutral"
+                    onClick={() => setPageRangeInput("1")}
+                  >
+                    Halaman 1 Saja
+                  </ClayButton>
+                  {splitPageCount >= 2 && (
+                    <ClayButton
+                      size="sm"
+                      variant="neutral"
+                      onClick={() =>
+                        setPageRangeInput(`1-${Math.ceil(splitPageCount / 2)}`)
+                      }
+                    >
+                      Separuh Pertama (1–{Math.ceil(splitPageCount / 2)})
+                    </ClayButton>
+                  )}
+                  {splitPageCount >= 2 && (
+                    <ClayButton
+                      size="sm"
+                      variant="neutral"
+                      onClick={() =>
+                        setPageRangeInput(
+                          `${Math.ceil(splitPageCount / 2) + 1}-${splitPageCount}`
+                        )
+                      }
+                    >
+                      Separuh Akhir ({Math.ceil(splitPageCount / 2) + 1}–
+                      {splitPageCount})
+                    </ClayButton>
+                  )}
+                </div>
+              </div>
+            </ClayCard>
           )}
         </div>
       )}

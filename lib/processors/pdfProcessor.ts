@@ -117,3 +117,69 @@ export async function mergePdfs(files: File[]): Promise<Blob> {
   const pdfBytes = await mergedPdf.save();
   return new Blob([pdfBytes.buffer as ArrayBuffer], { type: "application/pdf" });
 }
+
+/**
+ * Parses a human-readable 1-based page range string (e.g. "1-3, 5, 7-9")
+ * into sorted, unique 0-based page indices.
+ */
+export function parsePageRanges(rangeStr: string, totalPages: number): number[] {
+  const cleaned = rangeStr.trim();
+  if (!cleaned) {
+    throw new Error("Masukkan rentang halaman (contoh: 1-3, 5).");
+  }
+
+  const indices = new Set<number>();
+  const parts = cleaned.split(",").map((p) => p.trim()).filter(Boolean);
+
+  for (const part of parts) {
+    if (part.includes("-")) {
+      const [startStr, endStr] = part.split("-").map((s) => s.trim());
+      const start = Number(startStr);
+      const end = Number(endStr);
+      if (
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 1 ||
+        end < start ||
+        end > totalPages
+      ) {
+        throw new Error(
+          `Rentang "${part}" tidak valid. Dokumen memiliki ${totalPages} halaman.`
+        );
+      }
+      for (let p = start; p <= end; p++) {
+        indices.add(p - 1);
+      }
+    } else {
+      const pageNum = Number(part);
+      if (!Number.isInteger(pageNum) || pageNum < 1 || pageNum > totalPages) {
+        throw new Error(
+          `Halaman "${part}" tidak valid. Dokumen memiliki ${totalPages} halaman.`
+        );
+      }
+      indices.add(pageNum - 1);
+    }
+  }
+
+  const sorted = Array.from(indices).sort((a, b) => a - b);
+  if (sorted.length === 0) {
+    throw new Error("Tidak ada halaman valid yang dipilih.");
+  }
+  return sorted;
+}
+
+export async function extractPdfPages(
+  file: File,
+  pageIndices: number[]
+): Promise<Blob> {
+  const { PDFDocument } = await import("pdf-lib");
+  const bytes = await file.arrayBuffer();
+  const donorPdf = await PDFDocument.load(bytes);
+  const newPdf = await PDFDocument.create();
+
+  const copiedPages = await newPdf.copyPages(donorPdf, pageIndices);
+  copiedPages.forEach((page) => newPdf.addPage(page));
+
+  const pdfBytes = await newPdf.save();
+  return new Blob([pdfBytes.buffer as ArrayBuffer], { type: "application/pdf" });
+}

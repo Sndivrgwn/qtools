@@ -1,12 +1,18 @@
 "use client";
 
 import React, { useCallback, useState } from "react";
-import { Minimize2, Archive, Trash2, Zap } from "lucide-react";
+import { Minimize2, Archive, Trash2, Zap, X } from "lucide-react";
+import {
+  ReactCompareSlider,
+  ReactCompareSliderImage,
+  ReactCompareSliderHandle,
+} from "react-compare-slider";
 import { ClayCard } from "@/components/clay/ClayCard";
 import { ClayButton } from "@/components/clay/ClayButton";
 import { ClaySlider } from "@/components/clay/ClaySlider";
 import { ClayDropzone } from "@/components/clay/ClayDropzone";
 import { ClayBadge } from "@/components/clay/ClayBadge";
+import { useToast } from "@/components/clay/ClayToast";
 import {
   BatchFileList,
   type BatchFileItem,
@@ -27,19 +33,30 @@ const RESIZE_OPTIONS: { label: string; value: number | undefined }[] = [
   { label: "Maks 800px", value: 800 },
 ];
 
+const TARGET_KB_PRESETS: { label: string; value: number | undefined }[] = [
+  { label: "Bebas (Ikuti Slider)", value: undefined },
+  { label: "< 500 KB", value: 500 },
+  { label: "< 200 KB", value: 200 },
+  { label: "< 100 KB", value: 100 },
+];
+
 export default function ImageCompressorPage() {
   const [items, setItems] = useState<BatchFileItem[]>([]);
   const [quality, setQuality] = useState<number>(80);
   const [maxDimension, setMaxDimension] = useState<number | undefined>(undefined);
+  const [targetSizeKB, setTargetSizeKB] = useState<number | undefined>(undefined);
+  const [previewItemId, setPreviewItemId] = useState<string | null>(null);
   const [isCompressing, setIsCompressing] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
   const { createUrl, revokeUrl, revokeAll } = useObjectUrlRegistry();
+  const { showToast } = useToast();
 
   const runCompression = useCallback(
     async (
       targetItems: BatchFileItem[],
       targetQuality: number,
-      targetMaxDimension?: number
+      targetMaxDimension?: number,
+      maxSizeKB?: number
     ) => {
       if (targetItems.length === 0) return;
       setIsCompressing(true);
@@ -57,19 +74,22 @@ export default function ImageCompressorPage() {
           const result = await compressImageFile(current.file, {
             quality: targetQuality,
             maxDimension: targetMaxDimension,
+            maxSizeKB,
           });
+          const outputPreviewUrl = createUrl(result.blob);
           setItems((prev) =>
-            prev.map((item) =>
-              item.id === current.id
-                ? {
-                    ...item,
-                    status: "done",
-                    outputBlob: result.blob,
-                    outputFilename: result.filename,
-                    outputSize: result.compressedSize,
-                  }
-                : item
-            )
+            prev.map((item) => {
+              if (item.id !== current.id) return item;
+              if (item.outputPreviewUrl) revokeUrl(item.outputPreviewUrl);
+              return {
+                ...item,
+                status: "done",
+                outputBlob: result.blob,
+                outputPreviewUrl,
+                outputFilename: result.filename,
+                outputSize: result.compressedSize,
+              };
+            })
           );
         } catch (err) {
           setItems((prev) =>
@@ -89,7 +109,7 @@ export default function ImageCompressorPage() {
 
       setIsCompressing(false);
     },
-    []
+    [createUrl, revokeUrl]
   );
 
   const handleFilesAccepted = useCallback(
@@ -101,19 +121,23 @@ export default function ImageCompressorPage() {
         status: "idle",
       }));
       setItems((prev) => [...prev, ...nextItems]);
-      void runCompression(nextItems, quality, maxDimension);
+      void runCompression(nextItems, quality, maxDimension, targetSizeKB);
     },
-    [createUrl, maxDimension, quality, runCompression]
+    [createUrl, maxDimension, quality, runCompression, targetSizeKB]
   );
 
   const handleRecompressAll = () => {
-    void runCompression(items, quality, maxDimension);
+    void runCompression(items, quality, maxDimension, targetSizeKB);
   };
 
   const handleRemove = (id: string) => {
     setItems((prev) => {
       const target = prev.find((i) => i.id === id);
-      if (target) revokeUrl(target.previewUrl);
+      if (target) {
+        revokeUrl(target.previewUrl);
+        revokeUrl(target.outputPreviewUrl);
+      }
+      if (previewItemId === id) setPreviewItemId(null);
       return prev.filter((i) => i.id !== id);
     });
   };
@@ -121,11 +145,13 @@ export default function ImageCompressorPage() {
   const handleReset = () => {
     revokeAll();
     setItems([]);
+    setPreviewItemId(null);
   };
 
   const handleDownloadOne = (item: BatchFileItem) => {
     if (!item.outputBlob || !item.outputFilename) return;
     downloadBlob(item.outputBlob, item.outputFilename);
+    showToast(`Berhasil mengunduh ${item.outputFilename}`, "success");
   };
 
   const handleDownloadZip = async () => {
@@ -143,10 +169,14 @@ export default function ImageCompressorPage() {
         })),
         "qtools-compressed-images.zip"
       );
+      showToast(`${doneItems.length} file berhasil diunduh sebagai ZIP.`, "success");
     } finally {
       setIsZipping(false);
     }
   };
+
+  const previewItem =
+    items.find((i) => i.id === previewItemId && i.outputPreviewUrl) ?? null;
 
   const doneItems = items.filter((i) => i.status === "done" && i.outputSize !== undefined);
   const totalOriginal = doneItems.reduce((acc, item) => acc + item.file.size, 0);
@@ -224,6 +254,47 @@ export default function ImageCompressorPage() {
           </div>
         </div>
 
+        {/* Target File Size (KB) */}
+        <div className="space-y-2.5">
+          <span className="text-sm font-bold text-slate-700 block">
+            Target Ukuran File Maksimal (Opsional — cocok untuk syarat unggah dokumen)
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {TARGET_KB_PRESETS.map((opt) => {
+              const active = targetSizeKB === opt.value;
+              return (
+                <ClayButton
+                  key={opt.label}
+                  size="sm"
+                  variant={active ? "primary" : "neutral"}
+                  disabled={isCompressing}
+                  onClick={() => setTargetSizeKB(opt.value)}
+                >
+                  {opt.label}
+                </ClayButton>
+              );
+            })}
+            <label className="clay-pill px-3 py-1.5 inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
+              <span>Kustom:</span>
+              <input
+                type="number"
+                min={20}
+                max={10000}
+                step={50}
+                placeholder="mis. 300"
+                value={targetSizeKB ?? ""}
+                disabled={isCompressing}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  setTargetSizeKB(val > 0 ? val : undefined);
+                }}
+                className="w-20 bg-transparent outline-none font-extrabold text-indigo-600"
+              />
+              <span>KB</span>
+            </label>
+          </div>
+        </div>
+
         <ClayDropzone
           accent="indigo"
           multiple
@@ -290,10 +361,75 @@ export default function ImageCompressorPage() {
             </div>
           </ClayCard>
 
+          {/* Interactive Before/After Quality Preview */}
+          {previewItem && previewItem.outputPreviewUrl && (
+            <ClayCard className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-indigo-600">
+                    Pratinjau Ketajaman Before / After
+                  </p>
+                  <p className="text-sm font-extrabold text-slate-800 truncate">
+                    {previewItem.file.name} ({formatFileSize(previewItem.file.size)} &rarr;{" "}
+                    {formatFileSize(previewItem.outputSize ?? 0)})
+                  </p>
+                </div>
+                <ClayButton
+                  size="sm"
+                  variant="neutral"
+                  icon={<X className="w-4 h-4" strokeWidth={2.5} />}
+                  onClick={() => setPreviewItemId(null)}
+                >
+                  Tutup
+                </ClayButton>
+              </div>
+
+              <div className="clay-inset p-2 overflow-hidden">
+                <div className="relative rounded-2xl overflow-hidden max-h-[460px] flex items-center justify-center bg-slate-100 dark:bg-slate-900">
+                  <ReactCompareSlider
+                    className="w-full max-h-[440px]"
+                    handle={
+                      <ReactCompareSliderHandle
+                        buttonStyle={{
+                          background: "linear-gradient(145deg, #ffffff, #eef2ff)",
+                          border: "3px solid #6366F1",
+                          color: "#6366F1",
+                          boxShadow: "0 6px 16px rgba(99, 102, 241, 0.35)",
+                        }}
+                        linesStyle={{ width: 3, backgroundColor: "#6366F1" }}
+                      />
+                    }
+                    itemOne={
+                      <ReactCompareSliderImage
+                        src={previewItem.previewUrl}
+                        alt="Asli"
+                        style={{ objectFit: "contain", maxHeight: "440px" }}
+                      />
+                    }
+                    itemTwo={
+                      <ReactCompareSliderImage
+                        src={previewItem.outputPreviewUrl}
+                        alt="Hasil Kompresi"
+                        style={{ objectFit: "contain", maxHeight: "440px" }}
+                      />
+                    }
+                  />
+                  <span className="pointer-events-none absolute top-3 left-3 clay-pill px-3 py-1 text-[11px] font-extrabold text-slate-700">
+                    Asli ({formatFileSize(previewItem.file.size)})
+                  </span>
+                  <span className="pointer-events-none absolute top-3 right-3 clay-pill px-3 py-1 text-[11px] font-extrabold text-indigo-600">
+                    Kompresi ({formatFileSize(previewItem.outputSize ?? 0)})
+                  </span>
+                </div>
+              </div>
+            </ClayCard>
+          )}
+
           <BatchFileList
             items={items}
             onRemove={handleRemove}
             onDownload={handleDownloadOne}
+            onPreview={(item) => setPreviewItemId(item.id)}
             accentVariant="primary"
           />
         </div>

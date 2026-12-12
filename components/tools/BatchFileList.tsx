@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowRight,
+  Eye,
 } from "lucide-react";
 import { ClayCard } from "@/components/clay/ClayCard";
 import { ClayButton } from "@/components/clay/ClayButton";
@@ -20,6 +21,7 @@ export interface BatchFileItem {
   previewUrl: string;
   status: "idle" | "processing" | "done" | "error";
   outputBlob?: Blob;
+  outputPreviewUrl?: string;
   outputFilename?: string;
   outputSize?: number;
   targetFormat?: TargetImageFormat;
@@ -30,6 +32,7 @@ interface BatchFileListProps {
   items: BatchFileItem[];
   onRemove: (id: string) => void;
   onDownload: (item: BatchFileItem) => void;
+  onPreview?: (item: BatchFileItem) => void;
   onFormatChange?: (id: string, format: TargetImageFormat) => void;
   showFormatSelector?: boolean;
   accentVariant?: "teal" | "primary";
@@ -41,6 +44,7 @@ export function BatchFileList({
   items,
   onRemove,
   onDownload,
+  onPreview,
   onFormatChange,
   showFormatSelector = false,
   accentVariant = "primary",
@@ -139,6 +143,17 @@ export function BatchFileList({
                   <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={2.5} />
                   Memproses
                 </span>
+              )}
+
+              {item.status === "done" && onPreview && item.outputPreviewUrl && (
+                <ClayButton
+                  size="sm"
+                  variant="neutral"
+                  icon={<Eye className="w-3.5 h-3.5" strokeWidth={2.5} />}
+                  onClick={() => onPreview(item)}
+                >
+                  Bandingkan
+                </ClayButton>
               )}
 
               {item.status === "done" && (

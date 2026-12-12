@@ -4,8 +4,10 @@ import React, { useCallback, useState } from "react";
 import { RefreshCw, Archive, Trash2, Sparkles } from "lucide-react";
 import { ClayCard } from "@/components/clay/ClayCard";
 import { ClayButton } from "@/components/clay/ClayButton";
+import { ClaySlider } from "@/components/clay/ClaySlider";
 import { ClayDropzone } from "@/components/clay/ClayDropzone";
 import { ClayBadge } from "@/components/clay/ClayBadge";
+import { useToast } from "@/components/clay/ClayToast";
 import {
   BatchFileList,
   type BatchFileItem,
@@ -29,9 +31,11 @@ const FORMATS: { value: TargetImageFormat; label: string }[] = [
 export default function ImageConverterPage() {
   const [items, setItems] = useState<BatchFileItem[]>([]);
   const [globalFormat, setGlobalFormat] = useState<TargetImageFormat>("webp");
+  const [quality, setQuality] = useState<number>(90);
   const [isConverting, setIsConverting] = useState(false);
   const [isZipping, setIsZipping] = useState(false);
   const { createUrl, revokeUrl, revokeAll } = useObjectUrlRegistry();
+  const { showToast } = useToast();
 
   const handleFilesAccepted = useCallback(
     (files: File[]) => {
@@ -110,7 +114,11 @@ export default function ImageConverterPage() {
       );
 
       try {
-        const result = await convertImageFile(current.file, targetFormat);
+        const result = await convertImageFile(
+          current.file,
+          targetFormat,
+          quality / 100
+        );
         setItems((prev) =>
           prev.map((item) =>
             item.id === current.id
@@ -141,11 +149,13 @@ export default function ImageConverterPage() {
     }
 
     setIsConverting(false);
+    showToast(`Konversi ${items.length} gambar selesai.`, "success");
   };
 
   const handleDownloadOne = (item: BatchFileItem) => {
     if (!item.outputBlob || !item.outputFilename) return;
     downloadBlob(item.outputBlob, item.outputFilename);
+    showToast(`Berhasil mengunduh ${item.outputFilename}`, "success");
   };
 
   const handleDownloadZip = async () => {
@@ -163,6 +173,7 @@ export default function ImageConverterPage() {
         })),
         "qtools-converted-images.zip"
       );
+      showToast(`${doneItems.length} file berhasil diunduh sebagai ZIP.`, "success");
     } finally {
       setIsZipping(false);
     }
@@ -231,51 +242,67 @@ export default function ImageConverterPage() {
       {/* Controls & File List */}
       {items.length > 0 && (
         <div className="space-y-5">
-          <ClayCard className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="space-y-2">
-              <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                Format Tujuan Global ({items.length}/{MAX_FILES} File)
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {FORMATS.map((fmt) => {
-                  const active = globalFormat === fmt.value;
-                  return (
-                    <ClayButton
-                      key={fmt.value}
-                      size="sm"
-                      variant={active ? "teal" : "neutral"}
-                      disabled={isConverting}
-                      onClick={() => handleApplyGlobalFormat(fmt.value)}
-                    >
-                      {fmt.label}
-                    </ClayButton>
-                  );
-                })}
+          <ClayCard className="p-5 sm:p-6 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                  Format Tujuan Global ({items.length}/{MAX_FILES} File)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {FORMATS.map((fmt) => {
+                    const active = globalFormat === fmt.value;
+                    return (
+                      <ClayButton
+                        key={fmt.value}
+                        size="sm"
+                        variant={active ? "teal" : "neutral"}
+                        disabled={isConverting}
+                        onClick={() => handleApplyGlobalFormat(fmt.value)}
+                      >
+                        {fmt.label}
+                      </ClayButton>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <ClayButton
+                  variant="teal"
+                  size="md"
+                  loading={isConverting}
+                  icon={<Sparkles className="w-4 h-4" strokeWidth={2.5} />}
+                  onClick={handleConvertAll}
+                >
+                  {isConverting ? "Mengonversi..." : `Konversi ${items.length} Gambar`}
+                </ClayButton>
+
+                {doneCount > 0 && (
+                  <ClayButton
+                    variant="primary"
+                    size="md"
+                    loading={isZipping}
+                    icon={<Archive className="w-4 h-4" strokeWidth={2.5} />}
+                    onClick={handleDownloadZip}
+                  >
+                    Unduh Semua (.ZIP)
+                  </ClayButton>
+                )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <ClayButton
-                variant="teal"
-                size="md"
-                loading={isConverting}
-                icon={<Sparkles className="w-4 h-4" strokeWidth={2.5} />}
-                onClick={handleConvertAll}
-              >
-                {isConverting ? "Mengonversi..." : `Konversi ${items.length} Gambar`}
-              </ClayButton>
-
-              {doneCount > 0 && (
-                <ClayButton
-                  variant="primary"
-                  size="md"
-                  loading={isZipping}
-                  icon={<Archive className="w-4 h-4" strokeWidth={2.5} />}
-                  onClick={handleDownloadZip}
-                >
-                  Unduh Semua (.ZIP)
-                </ClayButton>
-              )}
+            <div className="max-w-md pt-1">
+              <ClaySlider
+                label="Kualitas Output (JPG / WebP / AVIF)"
+                min={50}
+                max={100}
+                step={5}
+                value={quality}
+                valueSuffix="%"
+                accentColor="#10B981"
+                onChange={setQuality}
+                disabled={isConverting}
+              />
             </div>
           </ClayCard>
 

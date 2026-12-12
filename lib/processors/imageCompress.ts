@@ -5,6 +5,8 @@ export interface CompressOptions {
   quality: number;
   /** Optional max width or height in pixels; undefined keeps original dimensions */
   maxDimension?: number;
+  /** Optional target max file size in kilobytes (e.g. 500 for <500 KB) */
+  maxSizeKB?: number;
 }
 
 export interface CompressResult {
@@ -25,10 +27,11 @@ export async function compressImageFile(
   const compressedFile = await imageCompression(file, {
     useWebWorker: true,
     initialQuality,
+    maxSizeMB: options.maxSizeKB ? options.maxSizeKB / 1024 : undefined,
     maxWidthOrHeight: options.maxDimension,
-    alwaysKeepResolution: !options.maxDimension,
+    alwaysKeepResolution: !options.maxDimension && !options.maxSizeKB,
     fileType: file.type || "image/jpeg",
-    maxIteration: 10,
+    maxIteration: options.maxSizeKB ? 15 : 10,
   });
 
   return {

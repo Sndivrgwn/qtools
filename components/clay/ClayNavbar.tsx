@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -11,6 +11,8 @@ import {
   FileText,
   Menu,
   X,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 const navItems = [
@@ -40,9 +42,52 @@ const navItems = [
   },
 ];
 
+function getStoredDarkTheme(): boolean {
+  try {
+    const saved = localStorage.getItem("qtools-theme");
+    if (saved === "dark") return true;
+    if (saved === "light") return false;
+    return (
+      typeof window !== "undefined" &&
+      Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches)
+    );
+  } catch {
+    return false;
+  }
+}
+
+const themeListeners = new Set<() => void>();
+
+function subscribeTheme(listener: () => void) {
+  themeListeners.add(listener);
+  return () => {
+    themeListeners.delete(listener);
+  };
+}
+
 export function ClayNavbar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isDark = useSyncExternalStore(
+    subscribeTheme,
+    getStoredDarkTheme,
+    () => false
+  );
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+  }, [isDark]);
+
+  const toggleTheme = () => {
+    const next = !isDark;
+    try {
+      localStorage.setItem("qtools-theme", next ? "dark" : "light");
+    } catch {
+      // ignore storage errors
+    }
+    document.documentElement.classList.toggle("dark", next);
+    themeListeners.forEach((listener) => listener());
+  };
 
   return (
     <header className="sticky top-0 z-40 px-4 pt-4 pb-2">
@@ -93,19 +138,35 @@ export function ClayNavbar() {
           })}
         </div>
 
-        {/* Mobile Menu Button */}
-        <button
-          type="button"
-          aria-label="Toggle Menu"
-          onClick={() => setMobileOpen((prev) => !prev)}
-          className="md:hidden clay-button clay-button-neutral p-2.5 rounded-2xl"
-        >
-          {mobileOpen ? (
-            <X className="w-5 h-5" strokeWidth={2.5} />
-          ) : (
-            <Menu className="w-5 h-5" strokeWidth={2.5} />
-          )}
-        </button>
+        {/* Right Actions: Theme Toggle + Mobile Menu */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label={isDark ? "Beralih ke Mode Terang" : "Beralih ke Mode Gelap"}
+            title={isDark ? "Mode Terang" : "Mode Gelap"}
+            onClick={toggleTheme}
+            className="clay-button clay-button-neutral p-2.5 rounded-2xl text-slate-600 dark:text-amber-300"
+          >
+            {isDark ? (
+              <Sun className="w-5 h-5" strokeWidth={2.5} />
+            ) : (
+              <Moon className="w-5 h-5" strokeWidth={2.5} />
+            )}
+          </button>
+
+          <button
+            type="button"
+            aria-label="Toggle Menu"
+            onClick={() => setMobileOpen((prev) => !prev)}
+            className="md:hidden clay-button clay-button-neutral p-2.5 rounded-2xl"
+          >
+            {mobileOpen ? (
+              <X className="w-5 h-5" strokeWidth={2.5} />
+            ) : (
+              <Menu className="w-5 h-5" strokeWidth={2.5} />
+            )}
+          </button>
+        </div>
       </nav>
 
       {/* Mobile Dropdown */}

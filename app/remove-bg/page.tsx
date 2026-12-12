@@ -9,18 +9,21 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
+  Archive,
 } from "lucide-react";
 import { ClayCard } from "@/components/clay/ClayCard";
 import { ClayButton } from "@/components/clay/ClayButton";
 import { ClayDropzone } from "@/components/clay/ClayDropzone";
 import { ClayBadge } from "@/components/clay/ClayBadge";
+import { useToast } from "@/components/clay/ClayToast";
 import { BeforeAfterView } from "@/components/tools/BeforeAfterView";
 import {
   removeImageBackground,
-  compositeBackgroundColor,
+  exportProcessedImage,
   type BgRemovalProgress,
+  type PasFotoPreset,
 } from "@/lib/processors/bgRemoval";
-import { downloadBlob } from "@/lib/utils/zipHelper";
+import { downloadAsZip, downloadBlob } from "@/lib/utils/zipHelper";
 import { useObjectUrlRegistry } from "@/lib/utils/memoryClean";
 import {
   formatFileSize,
@@ -45,8 +48,11 @@ export default function RemoveBgPage() {
   const [items, setItems] = useState<BgQueueItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [bgColor, setBgColor] = useState<string | null>(null);
+  const [pasFotoPreset, setPasFotoPreset] = useState<PasFotoPreset>("original");
   const [maxDimension, setMaxDimension] = useState<number | undefined>(1600);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isZipping, setIsZipping] = useState(false);
+  const { showToast } = useToast();
 
   const isRunningQueueRef = useRef(false);
   const itemsRef = useRef<BgQueueItem[]>([]);
@@ -182,27 +188,55 @@ export default function RemoveBgPage() {
     setItems([]);
     setSelectedId(null);
     setBgColor(null);
+    setPasFotoPreset("original");
   };
 
   const selectedItem = items.find((i) => i.id === selectedId) ?? items[0] ?? null;
+  const doneItems = items.filter((i) => i.status === "done" && i.processedBlob);
 
   const handleDownloadSelected = async () => {
     if (!selectedItem?.processedBlob) return;
     setIsDownloading(true);
     try {
       const base = getFileBaseName(selectedItem.file.name);
-      const filename = `${base}-nobg.png`;
-      if (bgColor === null) {
-        downloadBlob(selectedItem.processedBlob, filename);
-      } else {
-        const composited = await compositeBackgroundColor(
-          selectedItem.processedBlob,
-          bgColor
-        );
-        downloadBlob(composited, filename);
-      }
+      const suffix = pasFotoPreset === "original" ? "nobg" : `pasfoto-${pasFotoPreset}`;
+      const filename = `${base}-${suffix}.png`;
+      const finalBlob = await exportProcessedImage(selectedItem.processedBlob, {
+        backgroundColor: bgColor,
+        pasFotoPreset,
+      });
+      downloadBlob(finalBlob, filename);
+      showToast(`Berhasil mengunduh ${filename}`, "success");
+    } catch {
+      showToast("Gagal mengekspor PNG.", "error");
     } finally {
       setIsDownloading(false);
+    }
+  };
+
+  const handleDownloadAllZip = async () => {
+    if (doneItems.length === 0 || isZipping) return;
+    setIsZipping(true);
+    try {
+      const suffix = pasFotoPreset === "original" ? "nobg" : `pasfoto-${pasFotoPreset}`;
+      const entries = await Promise.all(
+        doneItems.map(async (item) => {
+          const finalBlob = await exportProcessedImage(item.processedBlob!, {
+            backgroundColor: bgColor,
+            pasFotoPreset,
+          });
+          return {
+            filename: `${getFileBaseName(item.file.name)}-${suffix}.png`,
+            blob: finalBlob,
+          };
+        })
+      );
+      await downloadAsZip(entries, "qtools-remove-bg.zip");
+      showToast(`${entries.length} gambar berhasil diunduh sebagai ZIP.`, "success");
+    } catch {
+      showToast("Gagal membuat arsip ZIP.", "error");
+    } finally {
+      setIsZipping(false);
     }
   };
 
@@ -225,14 +259,27 @@ export default function RemoveBgPage() {
         </div>
 
         {items.length > 0 && (
-          <ClayButton
-            variant="neutral"
-            size="sm"
-            icon={<Trash2 className="w-4 h-4" strokeWidth={2.5} />}
-            onClick={handleReset}
-          >
-            Reset Semua
-          </ClayButton>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {doneItems.length > 1 && (
+              <ClayButton
+                variant="primary"
+                size="sm"
+                loading={isZipping}
+                icon={<Archive className="w-4 h-4" strokeWidth={2.5} />}
+                onClick={handleDownloadAllZip}
+              >
+                Unduh Semua (.ZIP)
+              </ClayButton>
+            )}
+            <ClayButton
+              variant="neutral"
+              size="sm"
+              icon={<Trash2 className="w-4 h-4" strokeWidth={2.5} />}
+              onClick={handleReset}
+            >
+              Reset Semua
+            </ClayButton>
+          </div>
         )}
       </div>
 
@@ -428,6 +475,8 @@ export default function RemoveBgPage() {
               processedUrl={selectedItem.processedUrl}
               backgroundColor={bgColor}
               onBackgroundColorChange={setBgColor}
+              pasFotoPreset={pasFotoPreset}
+              onPasFotoPresetChange={setPasFotoPreset}
             />
           )}
         </ClayCard>

@@ -4,6 +4,7 @@ import React, { useEffect } from "react";
 import { useDropzone, type Accept } from "react-dropzone";
 import { UploadCloud, ClipboardPaste } from "lucide-react";
 import { PrivacyBadge } from "./ClayBadge";
+import { useToast } from "./ClayToast";
 
 export interface ClayDropzoneProps {
   onFilesAccepted: (files: File[]) => void;
@@ -55,11 +56,18 @@ export function ClayDropzone({
   disabled = false,
   className = "",
 }: ClayDropzoneProps) {
+  const { showToast } = useToast();
   const { getRootProps, getInputProps, isDragActive, fileRejections } =
     useDropzone({
-      onDrop: (accepted) => {
+      onDrop: (accepted, rejected) => {
         if (accepted.length > 0) {
           onFilesAccepted(accepted);
+        }
+        if (rejected.length > 0) {
+          showToast(
+            `${rejected.length} file ditolak (format tidak didukung atau melebihi batas).`,
+            "error"
+          );
         }
       },
       accept,
@@ -121,13 +129,26 @@ export function ClayDropzone({
 
       if (pastedFiles.length > 0) {
         e.preventDefault();
-        onFilesAccepted(multiple ? pastedFiles : [pastedFiles[0]]);
+        const finalFiles = multiple ? pastedFiles : [pastedFiles[0]];
+        showToast(
+          `${finalFiles.length} gambar berhasil ditempel dari clipboard.`,
+          "info"
+        );
+        onFilesAccepted(finalFiles);
       }
     };
 
     window.addEventListener("paste", handlePaste);
     return () => window.removeEventListener("paste", handlePaste);
-  }, [accept, enablePaste, disabled, multiple, maxSizeBytes, onFilesAccepted]);
+  }, [
+    accept,
+    enablePaste,
+    disabled,
+    multiple,
+    maxSizeBytes,
+    onFilesAccepted,
+    showToast,
+  ]);
 
   const theme = accentStyles[accent];
 
