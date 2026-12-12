@@ -1,69 +1,155 @@
-import Image from "next/image";
+import Link from "next/link";
+import {
+  Scissors,
+  RefreshCw,
+  Minimize2,
+  FileText,
+  ArrowRight,
+  Zap,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
+import { ClayCard } from "@/components/clay/ClayCard";
+import { PrivacyBadge, ClayBadge } from "@/components/clay/ClayBadge";
 
-export default function Home() {
+const tools = [
+  {
+    href: "/remove-bg",
+    title: "AI Background Remover",
+    description:
+      "Hapus latar belakang foto otomatis dengan AI lokal di browser. Dilengkapi slider Before/After & ganti warna pas foto.",
+    icon: Scissors,
+    tag: "AI Lokal (ONNX)",
+    tagTone: "coral" as const,
+    iconBg: "from-rose-400 to-rose-600",
+    shadowColor: "rgba(244, 63, 94, 0.35)",
+    ctaColor: "text-rose-600",
+  },
+  {
+    href: "/image-converter",
+    title: "Batch Image Converter",
+    description:
+      "Konversi hingga 20 gambar sekaligus ke PNG, JPG, WebP, atau AVIF secara instan. Unduh satuan atau langsung sebagai ZIP.",
+    icon: RefreshCw,
+    tag: "Hingga 20 File",
+    tagTone: "teal" as const,
+    iconBg: "from-emerald-400 to-emerald-600",
+    shadowColor: "rgba(16, 185, 129, 0.35)",
+    ctaColor: "text-emerald-600",
+  },
+  {
+    href: "/image-compressor",
+    title: "Smart Image Compressor",
+    description:
+      "Kecilkan ukuran file JPG, PNG, dan WebP dengan slider kualitas, opsi resize dimensi, dan perbandingan ukuran real-time.",
+    icon: Minimize2,
+    tag: "Web Worker",
+    tagTone: "indigo" as const,
+    iconBg: "from-indigo-400 to-indigo-600",
+    shadowColor: "rgba(99, 102, 241, 0.35)",
+    ctaColor: "text-indigo-600",
+  },
+  {
+    href: "/pdf-tools",
+    title: "Quick PDF Utility",
+    description:
+      "Ubah kumpulan gambar jadi satu file PDF dengan atur urutan & margin, atau gabungkan beberapa dokumen PDF jadi satu.",
+    icon: FileText,
+    tag: "Images & Merge",
+    tagTone: "amber" as const,
+    iconBg: "from-amber-400 to-amber-600",
+    shadowColor: "rgba(245, 158, 11, 0.35)",
+    ctaColor: "text-amber-600",
+  },
+];
+
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="space-y-10 sm:space-y-14">
+      {/* Hero Section */}
+      <section className="text-center max-w-3xl mx-auto space-y-5 pt-2 sm:pt-6">
+        <div className="flex justify-center">
+          <PrivacyBadge />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-slate-800 leading-tight">
+          Utilitas Media{" "}
+          <span className="bg-gradient-to-r from-indigo-600 via-rose-500 to-amber-500 bg-clip-text text-transparent">
+            Cepat, Privat, &amp; Empuk
+          </span>{" "}
+          di Browser Anda
+        </h1>
+
+        <p className="text-base sm:text-lg font-medium text-slate-600 leading-relaxed max-w-2xl mx-auto">
+          Hapus background gambar dengan AI, ubah format massal, kompres foto,
+          dan olah PDF dalam hitungan detik—tanpa login, tanpa kuota harian, dan
+          file tidak pernah keluar dari perangkat Anda.
+        </p>
+
+        {/* Feature Highlights */}
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+          <ClayBadge tone="slate">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2.5} />
+            <span>Zero Server Upload</span>
+          </ClayBadge>
+          <ClayBadge tone="slate">
+            <Zap className="w-3.5 h-3.5 text-amber-500" strokeWidth={2.5} />
+            <span>WebAssembly &amp; WebGPU</span>
+          </ClayBadge>
+          <ClayBadge tone="slate">
+            <Sparkles className="w-3.5 h-3.5 text-indigo-500" strokeWidth={2.5} />
+            <span>Gratis Tanpa Batas</span>
+          </ClayBadge>
         </div>
-      </main>
+      </section>
+
+      {/* 4 Tool Cards Grid */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
+        {tools.map((tool) => {
+          const Icon = tool.icon;
+          return (
+            <Link key={tool.href} href={tool.href} className="block group">
+              <ClayCard
+                hoverable
+                className="p-6 sm:p-8 h-full flex flex-col justify-between gap-6"
+              >
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div
+                      className={`w-16 h-16 rounded-3xl bg-gradient-to-br ${tool.iconBg} flex items-center justify-center text-white shrink-0`}
+                      style={{
+                        boxShadow: `6px 6px 14px ${tool.shadowColor}, inset 3px 3px 6px rgba(255,255,255,0.45)`,
+                      }}
+                    >
+                      <Icon className="w-8 h-8" strokeWidth={2.5} />
+                    </div>
+                    <ClayBadge tone={tool.tagTone}>{tool.tag}</ClayBadge>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-800 group-hover:text-indigo-700 transition-colors">
+                      {tool.title}
+                    </h2>
+                    <p className="text-sm sm:text-base font-medium text-slate-600 leading-relaxed">
+                      {tool.description}
+                    </p>
+                  </div>
+                </div>
+
+                <div
+                  className={`inline-flex items-center gap-2 text-sm font-extrabold ${tool.ctaColor}`}
+                >
+                  <span>Buka Alat</span>
+                  <ArrowRight
+                    className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-1.5"
+                    strokeWidth={2.5}
+                  />
+                </div>
+              </ClayCard>
+            </Link>
+          );
+        })}
+      </section>
     </div>
   );
 }
